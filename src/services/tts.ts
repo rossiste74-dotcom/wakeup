@@ -46,12 +46,23 @@ export function playCountdownBeep(final = false): void {
 export function speakItalian(text: string): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
-    window.speechSynthesis.cancel();
+    const synth = window.speechSynthesis;
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = 'it-IT';
     utter.rate = 1.05;
     utter.pitch = 1.0;
-    window.speechSynthesis.speak(utter);
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      setTimeout(() => {
+        try {
+          synth.speak(utter);
+        } catch {
+          // ignore TTS errors
+        }
+      }, 60);
+    } else {
+      synth.speak(utter);
+    }
   } catch {
     // ignore TTS errors
   }

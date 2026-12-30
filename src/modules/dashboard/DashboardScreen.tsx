@@ -12,6 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useAppState } from '../../state/AppStateContext';
+import { healthConnectBridge } from '../../services/healthConnectBridge';
 import { buildReadinessTimeline24h } from '../../services/readiness';
 import { getDueSm2QuestionIds } from '../study-quizzes/engines/sm2Engine';
 import { formatRaceTime } from '../fitness-tests/components/Run800Tracker';
@@ -204,14 +205,15 @@ export function DashboardScreen() {
         {(healthPermissionsRequired || healthSyncNotice) && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-xs text-sky-200">
             <span className="flex-1">
-              {healthSyncNotice ?? 'Connetti Health Connect per leggere HRV, sonno e RHR reali.'}
+              {healthSyncNotice ??
+                `Connetti ${healthConnectBridge.getHealthProviderName()} per leggere HRV, sonno e RHR reali.`}
             </span>
             <button
               type="button"
               onClick={() => void connectHealthConnect()}
               className="shrink-0 rounded-lg bg-sky-500 px-3 py-1.5 text-[11px] font-bold text-zinc-950 hover:bg-sky-400"
             >
-              Connetti Health Connect
+              Connetti {healthConnectBridge.isIOS() ? 'Apple Salute' : 'Health Connect'}
             </button>
           </div>
         )}

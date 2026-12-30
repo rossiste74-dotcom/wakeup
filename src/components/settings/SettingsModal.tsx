@@ -82,7 +82,7 @@ export function SettingsModal() {
       aria-label="Impostazioni profilo e sicurezza"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center"
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-zinc-800 bg-zinc-950 p-5 text-zinc-100 shadow-2xl sm:rounded-3xl">
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-zinc-800 bg-zinc-950 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-zinc-100 shadow-2xl sm:rounded-3xl">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-emerald-400" />
@@ -226,11 +226,11 @@ export function SettingsModal() {
             </div>
           </div>
 
-          {/* Health Connect Native */}
+          {/* Health Connect / Apple HealthKit Native */}
           <div className="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
             <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400">
               <HeartPulse className="h-3.5 w-3.5 text-emerald-400" />
-              Connessione Health Connect (Sonno, HRV, RHR, SpO2)
+              Connessione {healthConnectBridge.getHealthProviderName()} (Sonno, HRV, RHR, SpO2)
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -245,7 +245,7 @@ export function SettingsModal() {
                 onClick={() => void healthConnectBridge.openSettings().then(() => syncHealthConnect())}
                 className="rounded-xl border border-zinc-700 bg-zinc-950 py-2.5 text-xs font-bold text-zinc-200 hover:bg-zinc-800"
               >
-                Apri Health Connect
+                Apri {healthConnectBridge.isIOS() ? 'Apple Salute' : 'Health Connect'}
               </button>
             </div>
           </div>

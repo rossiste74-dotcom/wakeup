@@ -218,18 +218,19 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const syncHealthConnect = useCallback(async () => {
     setIsSyncingHealth(true);
     setHealthSyncNotice(null);
+    const provider = healthConnectBridge.getHealthProviderName();
     try {
       const res = await healthConnectBridge.syncBiometrics(userConfig.restingHrBaseline);
       if (res.permissionsRequired) {
         setHealthPermissionsRequired(true);
         setHealthSyncNotice(
-          'Permessi Health Connect richiesti per leggere sonno, HRV, RHR e SpO2.',
+          `Permessi ${provider} richiesti per leggere sonno, HRV, RHR e SpO2.`,
         );
         return;
       }
       setHealthPermissionsRequired(false);
       if (res.errorMessage) {
-        setHealthSyncNotice(`Health Connect: ${res.errorMessage}`);
+        setHealthSyncNotice(`${provider}: ${res.errorMessage}`);
         return;
       }
       if (res.snaps.length > 0) {

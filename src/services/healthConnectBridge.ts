@@ -101,6 +101,14 @@ export const healthConnectBridge = {
     return Capacitor.isNativePlatform();
   },
 
+  isIOS(): boolean {
+    return Capacitor.getPlatform() === 'ios';
+  },
+
+  getHealthProviderName(): string {
+    return Capacitor.getPlatform() === 'ios' ? 'Apple Salute (HealthKit)' : 'Health Connect';
+  },
+
   async openSettings(): Promise<void> {
     if (!Capacitor.isNativePlatform()) return;
     await HealthConnectLauncher.openHealthConnectSettings();

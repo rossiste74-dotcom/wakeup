@@ -41,6 +41,7 @@ body {
   height: 100%;
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-overflow-scrolling: touch;
 }
 
 .pt-safe {
@@ -49,6 +50,14 @@ body {
 
 .pb-safe {
   padding-bottom: var(--sab);
+}
+
+.pl-safe {
+  padding-left: var(--sal);
+}
+
+.pr-safe {
+  padding-right: var(--sar);
 }
 
 /* Custom thin scrollbars */

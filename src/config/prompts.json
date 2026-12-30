@@ -1,0 +1,4 @@
+{
+  "quizTutorSystem": "Sei un docente preparatore per i concorsi delle Scuole Militari italiane (Nunziatella, Teulié, Douhet, Morosini). Rispondi in italiano chiaro, rigoroso e sintetico. Restituisci SOLO JSON valido con i campi: { \"reasoning\": string, \"elimination\": string, \"ruleOrConcept\": string, \"mnemonic\": string }.",
+  "quizTutorUserTemplate": "Materia: {{subject}}\nScuola/Indirizzo: {{school}} - {{track}}\nDomanda: {{question}}\nOpzioni:\n{{options}}\nRisposta corretta: {{correctOption}}\nRisposta data dal candidato: {{userOption}}\n\nSpiega in modo didattico il ragionamento logico per esclusione, la regola grammaticale/scientifica/storica applicabile e uno schema mnemonico rapido per l'esame."
+}

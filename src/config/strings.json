@@ -1,0 +1,55 @@
+{
+  "appName": "WakeUp",
+  "appAltName": "RankApp",
+  "defaultBrand": "wakeup",
+  "brands": {
+    "wakeup": {
+      "id": "wakeup",
+      "name": "WakeUp",
+      "subtitle": "Cadet Performance",
+      "favicon": "/brand/icon-wakeup-w.png"
+    },
+    "rankapp": {
+      "id": "rankapp",
+      "name": "RankApp",
+      "subtitle": "Cadet Training Hub",
+      "favicon": "/brand/logo-rankapp.png"
+    }
+  },
+  "tagline": "Preparazione Concorsi Scuole Militari",
+  "tabs": {
+    "dash": "Dashboard",
+    "fitness": "Prove Fisiche",
+    "plan": "Piano 4 Mesi",
+    "quiz": "Quiz & Esame"
+  },
+  "readiness": {
+    "green": {
+      "label": "VERDE — Carico Pieno",
+      "description": "Readiness ≥ 65%. Esecuzione integrale della sessione pianificata."
+    },
+    "amber": {
+      "label": "AMBRA — Volume Ridotto",
+      "description": "Readiness 40–64%. Volume ridotto del 25%, recupero +30s, tecnica preservata."
+    },
+    "red": {
+      "label": "ROSSO — Rigenerazione + Studio",
+      "description": "Readiness < 40%. Stop lavori lattacidi: 20' mobilità rigenerativa + sessione intensiva quiz SM-2."
+    }
+  },
+  "tts": {
+    "splitTemplate": "Varco {meters} metri. Tempo {time}. Scostamento dal target {delta}.",
+    "finishTemplate": "Prova 800 metri completata in {time}.",
+    "noRepWarning": "Ripetizione nulla. Controlla la tecnica.",
+    "tenSecondsLeft": "Dieci secondi al termine.",
+    "timeUp": "Tempo scaduto. Stop."
+  },
+  "noRepReasons": [
+    "Mancata distensione completa delle braccia",
+    "Petto non vicino al suolo (< 90° gomiti)",
+    "Cedimento lombare / spanciamento",
+    "Slancio delle braccia o rimbalzo del bacino",
+    "Piedi sollevati da terra"
+  ],
+  "disclaimer": "I valori delle soglie fisiche, dei tempi e delle penalità sono esemplificativi e vanno verificati all'uscita del bando ufficiale."
+}

@@ -1,0 +1,506 @@
+{
+  "_meta": {
+    "schemaVersion": "1.0.0",
+    "description": "Configurazione esternalizzata delle prove fisiche e teoriche per i concorsi delle Scuole Militari (Nunziatella, Teulié, Douhet, Morosini).",
+    "note": "I valori delle soglie fisiche, dei tempi e delle penalità sono esemplificativi e vanno verificati/aggiornati all'uscita del bando ufficiale dell'anno di concorso."
+  },
+  "defaults": {
+    "gender": "F",
+    "schoolId": "NUN",
+    "track": "SCIENTIFICO",
+    "scoring": {
+      "correct": 1.0,
+      "wrong": -0.25,
+      "blank": 0.0
+    }
+  },
+  "schools": [
+    {
+      "id": "NUN",
+      "name": "Scuola Militare Nunziatella",
+      "city": "Napoli",
+      "force": "Esercito Italiano",
+      "availableTracks": ["CLASSICO", "SCIENTIFICO"],
+      "officialSimulatorUrl": "https://simulatore.difesa.it",
+      "proveFisiche": {
+        "F": [
+          {
+            "code": "RUN_800",
+            "label": "Corsa piana 800 m",
+            "mandatory": true,
+            "unit": "seconds",
+            "trackingMode": "GPS_TTS",
+            "ttsSplitMeters": 200,
+            "minPassThreshold": 230,
+            "maxPointsTarget": 185,
+            "notes": "230s = 3'50\" (idoneità stimata), 185s = 3'05\" (target punteggio massimo)"
+          },
+          {
+            "code": "PUSHUP",
+            "label": "Piegamenti sulle braccia",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 60,
+            "trackingMode": "SENSOR_OR_TOUCH_NO_REP",
+            "minPassThreshold": 8,
+            "maxPointsTarget": 22,
+            "notes": "Corpo in linea, fermo isometrico consigliato in basso, braccia distese in alto."
+          },
+          {
+            "code": "SITUP",
+            "label": "Flessioni del busto (Addominali)",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 120,
+            "trackingMode": "TIMER_TOUCH_NO_REP",
+            "minPassThreshold": 14,
+            "maxPointsTarget": 30,
+            "notes": "Niente slancio delle braccia, zona lombare controllata."
+          },
+          {
+            "code": "HIGH_JUMP",
+            "label": "Salto in alto (incrementale se a bando)",
+            "mandatory": false,
+            "unit": "cm",
+            "trackingMode": "MANUAL_ENTRY",
+            "minPassThreshold": 110,
+            "maxPointsTarget": 135
+          }
+        ],
+        "M": [
+          {
+            "code": "RUN_800",
+            "label": "Corsa piana 800 m",
+            "mandatory": true,
+            "unit": "seconds",
+            "trackingMode": "GPS_TTS",
+            "ttsSplitMeters": 200,
+            "minPassThreshold": 205,
+            "maxPointsTarget": 160,
+            "notes": "205s = 3'25\", 160s = 2'40\""
+          },
+          {
+            "code": "PUSHUP",
+            "label": "Piegamenti sulle braccia",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 60,
+            "trackingMode": "SENSOR_OR_TOUCH_NO_REP",
+            "minPassThreshold": 16,
+            "maxPointsTarget": 36
+          },
+          {
+            "code": "SITUP",
+            "label": "Flessioni del busto (Addominali)",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 120,
+            "trackingMode": "TIMER_TOUCH_NO_REP",
+            "minPassThreshold": 22,
+            "maxPointsTarget": 45
+          }
+        ]
+      },
+      "proveTeoriche": {
+        "preliminare": {
+          "label": "Prova Preliminare (Logica e Cultura Generale)",
+          "durationMinutes": 60,
+          "totalQuestions": 60,
+          "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+          "subjects": [
+            { "id": "LOGICA", "label": "Ragionamento logico-deduttivo e visuo-spaziale", "weightQuestions": 25 },
+            { "id": "ITALIANO_PRE", "label": "Lingua italiana e comprensione del testo", "weightQuestions": 15 },
+            { "id": "INGLESE_PRE", "label": "Lingua inglese (B1/B2)", "weightQuestions": 10 },
+            { "id": "CIVICA_CG", "label": "Cultura generale ed educazione civica", "weightQuestions": 10 }
+          ]
+        },
+        "verificaDidattica": {
+          "CLASSICO": {
+            "label": "Verifica Didattica - Biennio Liceo Classico",
+            "durationMinutes": 90,
+            "totalQuestions": 60,
+            "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+            "subjects": [
+              { "id": "ITALIANO", "label": "Lingua italiana (sintassi e grammatica)", "weightQuestions": 12 },
+              { "id": "MATEMATICA", "label": "Matematica (algebra e geometria)", "weightQuestions": 12 },
+              { "id": "INGLESE", "label": "Lingua inglese", "weightQuestions": 10 },
+              { "id": "LATINO", "label": "Lingua latina (biennio)", "weightQuestions": 13 },
+              { "id": "GRECO", "label": "Lingua greca (biennio)", "weightQuestions": 13 }
+            ]
+          },
+          "SCIENTIFICO": {
+            "label": "Verifica Didattica - Biennio Liceo Scientifico STEM",
+            "durationMinutes": 90,
+            "totalQuestions": 60,
+            "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+            "subjects": [
+              { "id": "ITALIANO", "label": "Lingua italiana (sintassi e grammatica)", "weightQuestions": 10 },
+              { "id": "MATEMATICA", "label": "Matematica (algebra e geometria euclidea)", "weightQuestions": 16 },
+              { "id": "INGLESE", "label": "Lingua inglese", "weightQuestions": 10 },
+              { "id": "FISICA", "label": "Fisica generale (cinematica, meccanica, vettori)", "weightQuestions": 12 },
+              { "id": "SCIENZE", "label": "Scienze naturali (biologia, chimica, scienze della terra)", "weightQuestions": 12 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "TEU",
+      "name": "Scuola Militare Teulié",
+      "city": "Milano",
+      "force": "Esercito Italiano",
+      "availableTracks": ["CLASSICO", "SCIENTIFICO"],
+      "officialSimulatorUrl": "https://simulatore.difesa.it",
+      "proveFisiche": {
+        "F": [
+          {
+            "code": "RUN_800",
+            "label": "Corsa piana 800 m",
+            "mandatory": true,
+            "unit": "seconds",
+            "trackingMode": "GPS_TTS",
+            "ttsSplitMeters": 200,
+            "minPassThreshold": 230,
+            "maxPointsTarget": 185,
+            "notes": "230s = 3'50\" (idoneità stimata), 185s = 3'05\" (target punteggio massimo)"
+          },
+          {
+            "code": "PUSHUP",
+            "label": "Piegamenti sulle braccia",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 60,
+            "trackingMode": "SENSOR_OR_TOUCH_NO_REP",
+            "minPassThreshold": 8,
+            "maxPointsTarget": 22
+          },
+          {
+            "code": "SITUP",
+            "label": "Flessioni del busto (Addominali)",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 120,
+            "trackingMode": "TIMER_TOUCH_NO_REP",
+            "minPassThreshold": 14,
+            "maxPointsTarget": 30
+          },
+          {
+            "code": "HIGH_JUMP",
+            "label": "Salto in alto (incrementale se a bando)",
+            "mandatory": false,
+            "unit": "cm",
+            "trackingMode": "MANUAL_ENTRY",
+            "minPassThreshold": 110,
+            "maxPointsTarget": 135
+          }
+        ],
+        "M": [
+          {
+            "code": "RUN_800",
+            "label": "Corsa piana 800 m",
+            "mandatory": true,
+            "unit": "seconds",
+            "trackingMode": "GPS_TTS",
+            "ttsSplitMeters": 200,
+            "minPassThreshold": 205,
+            "maxPointsTarget": 160
+          },
+          {
+            "code": "PUSHUP",
+            "label": "Piegamenti sulle braccia",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 60,
+            "trackingMode": "SENSOR_OR_TOUCH_NO_REP",
+            "minPassThreshold": 16,
+            "maxPointsTarget": 36
+          },
+          {
+            "code": "SITUP",
+            "label": "Flessioni del busto (Addominali)",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 120,
+            "trackingMode": "TIMER_TOUCH_NO_REP",
+            "minPassThreshold": 22,
+            "maxPointsTarget": 45
+          }
+        ]
+      },
+      "proveTeoriche": {
+        "preliminare": {
+          "label": "Prova Preliminare (Logica e Cultura Generale)",
+          "durationMinutes": 60,
+          "totalQuestions": 60,
+          "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+          "subjects": [
+            { "id": "LOGICA", "label": "Ragionamento logico-deduttivo e visuo-spaziale", "weightQuestions": 25 },
+            { "id": "ITALIANO_PRE", "label": "Lingua italiana e comprensione del testo", "weightQuestions": 15 },
+            { "id": "INGLESE_PRE", "label": "Lingua inglese (B1/B2)", "weightQuestions": 10 },
+            { "id": "CIVICA_CG", "label": "Cultura generale ed educazione civica", "weightQuestions": 10 }
+          ]
+        },
+        "verificaDidattica": {
+          "CLASSICO": {
+            "label": "Verifica Didattica - Biennio Liceo Classico",
+            "durationMinutes": 90,
+            "totalQuestions": 60,
+            "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+            "subjects": [
+              { "id": "ITALIANO", "label": "Lingua italiana (sintassi e grammatica)", "weightQuestions": 12 },
+              { "id": "MATEMATICA", "label": "Matematica (algebra e geometria)", "weightQuestions": 12 },
+              { "id": "INGLESE", "label": "Lingua inglese", "weightQuestions": 10 },
+              { "id": "LATINO", "label": "Lingua latina (biennio)", "weightQuestions": 13 },
+              { "id": "GRECO", "label": "Lingua greca (biennio)", "weightQuestions": 13 }
+            ]
+          },
+          "SCIENTIFICO": {
+            "label": "Verifica Didattica - Biennio Liceo Scientifico STEM",
+            "durationMinutes": 90,
+            "totalQuestions": 60,
+            "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+            "subjects": [
+              { "id": "ITALIANO", "label": "Lingua italiana (sintassi e grammatica)", "weightQuestions": 10 },
+              { "id": "MATEMATICA", "label": "Matematica (algebra e geometria euclidea)", "weightQuestions": 16 },
+              { "id": "INGLESE", "label": "Lingua inglese", "weightQuestions": 10 },
+              { "id": "FISICA", "label": "Fisica generale (cinematica, meccanica, vettori)", "weightQuestions": 12 },
+              { "id": "SCIENZE", "label": "Scienze naturali (biologia, chimica, scienze della terra)", "weightQuestions": 12 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "DOU",
+      "name": "Scuola Militare Aeronautica Giulio Douhet",
+      "city": "Firenze",
+      "force": "Aeronautica Militare",
+      "availableTracks": ["CLASSICO", "SCIENTIFICO"],
+      "officialSimulatorUrl": "https://simulatore.difesa.it",
+      "proveFisiche": {
+        "F": [
+          {
+            "code": "RUN_800",
+            "label": "Corsa piana 800 m",
+            "mandatory": true,
+            "unit": "seconds",
+            "trackingMode": "GPS_TTS",
+            "ttsSplitMeters": 200,
+            "minPassThreshold": 230,
+            "maxPointsTarget": 185
+          },
+          {
+            "code": "PUSHUP",
+            "label": "Piegamenti sulle braccia",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 60,
+            "trackingMode": "SENSOR_OR_TOUCH_NO_REP",
+            "minPassThreshold": 8,
+            "maxPointsTarget": 22
+          },
+          {
+            "code": "SITUP",
+            "label": "Flessioni del busto (Addominali)",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 120,
+            "trackingMode": "TIMER_TOUCH_NO_REP",
+            "minPassThreshold": 14,
+            "maxPointsTarget": 30
+          }
+        ],
+        "M": [
+          {
+            "code": "RUN_800",
+            "label": "Corsa piana 800 m",
+            "mandatory": true,
+            "unit": "seconds",
+            "trackingMode": "GPS_TTS",
+            "ttsSplitMeters": 200,
+            "minPassThreshold": 205,
+            "maxPointsTarget": 160
+          },
+          {
+            "code": "PUSHUP",
+            "label": "Piegamenti sulle braccia",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 60,
+            "trackingMode": "SENSOR_OR_TOUCH_NO_REP",
+            "minPassThreshold": 16,
+            "maxPointsTarget": 36
+          },
+          {
+            "code": "SITUP",
+            "label": "Flessioni del busto (Addominali)",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 120,
+            "trackingMode": "TIMER_TOUCH_NO_REP",
+            "minPassThreshold": 22,
+            "maxPointsTarget": 45
+          }
+        ]
+      },
+      "proveTeoriche": {
+        "preliminare": {
+          "label": "Prova Preliminare (Logica e Cultura Generale)",
+          "durationMinutes": 60,
+          "totalQuestions": 60,
+          "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+          "subjects": [
+            { "id": "LOGICA", "label": "Ragionamento logico-deduttivo e visuo-spaziale", "weightQuestions": 25 },
+            { "id": "ITALIANO_PRE", "label": "Lingua italiana e comprensione del testo", "weightQuestions": 15 },
+            { "id": "INGLESE_PRE", "label": "Lingua inglese (B1/B2)", "weightQuestions": 10 },
+            { "id": "CIVICA_CG", "label": "Cultura generale ed educazione civica", "weightQuestions": 10 }
+          ]
+        },
+        "verificaDidattica": {
+          "CLASSICO": {
+            "label": "Verifica Didattica - Biennio Liceo Classico",
+            "durationMinutes": 90,
+            "totalQuestions": 60,
+            "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+            "subjects": [
+              { "id": "ITALIANO", "label": "Lingua italiana (sintassi e grammatica)", "weightQuestions": 12 },
+              { "id": "MATEMATICA", "label": "Matematica (algebra e geometria)", "weightQuestions": 12 },
+              { "id": "INGLESE", "label": "Lingua inglese", "weightQuestions": 10 },
+              { "id": "LATINO", "label": "Lingua latina (biennio)", "weightQuestions": 13 },
+              { "id": "GRECO", "label": "Lingua greca (biennio)", "weightQuestions": 13 }
+            ]
+          },
+          "SCIENTIFICO": {
+            "label": "Verifica Didattica - Biennio Liceo Scientifico STEM",
+            "durationMinutes": 90,
+            "totalQuestions": 60,
+            "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+            "subjects": [
+              { "id": "ITALIANO", "label": "Lingua italiana (sintassi e grammatica)", "weightQuestions": 10 },
+              { "id": "MATEMATICA", "label": "Matematica (algebra e geometria euclidea)", "weightQuestions": 16 },
+              { "id": "INGLESE", "label": "Lingua inglese", "weightQuestions": 10 },
+              { "id": "FISICA", "label": "Fisica generale (cinematica, meccanica, vettori)", "weightQuestions": 12 },
+              { "id": "SCIENZE", "label": "Scienze naturali (biologia, chimica, scienze della terra)", "weightQuestions": 12 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "MOR",
+      "name": "Scuola Navale Militare Francesco Morosini",
+      "city": "Venezia",
+      "force": "Marina Militare",
+      "availableTracks": ["CLASSICO", "SCIENTIFICO"],
+      "officialSimulatorUrl": "https://simulatore.difesa.it",
+      "proveFisiche": {
+        "F": [
+          {
+            "code": "RUN_800",
+            "label": "Corsa piana 800 m",
+            "mandatory": true,
+            "unit": "seconds",
+            "trackingMode": "GPS_TTS",
+            "ttsSplitMeters": 200,
+            "minPassThreshold": 230,
+            "maxPointsTarget": 185
+          },
+          {
+            "code": "PUSHUP",
+            "label": "Piegamenti sulle braccia",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 60,
+            "trackingMode": "SENSOR_OR_TOUCH_NO_REP",
+            "minPassThreshold": 8,
+            "maxPointsTarget": 22
+          },
+          {
+            "code": "SITUP",
+            "label": "Flessioni del busto (Addominali)",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 120,
+            "trackingMode": "TIMER_TOUCH_NO_REP",
+            "minPassThreshold": 14,
+            "maxPointsTarget": 30
+          }
+        ],
+        "M": [
+          {
+            "code": "RUN_800",
+            "label": "Corsa piana 800 m",
+            "mandatory": true,
+            "unit": "seconds",
+            "trackingMode": "GPS_TTS",
+            "ttsSplitMeters": 200,
+            "minPassThreshold": 205,
+            "maxPointsTarget": 160
+          },
+          {
+            "code": "PUSHUP",
+            "label": "Piegamenti sulle braccia",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 60,
+            "trackingMode": "SENSOR_OR_TOUCH_NO_REP",
+            "minPassThreshold": 16,
+            "maxPointsTarget": 36
+          },
+          {
+            "code": "SITUP",
+            "label": "Flessioni del busto (Addominali)",
+            "mandatory": true,
+            "unit": "reps",
+            "timeLimitSeconds": 120,
+            "trackingMode": "TIMER_TOUCH_NO_REP",
+            "minPassThreshold": 22,
+            "maxPointsTarget": 45
+          }
+        ]
+      },
+      "proveTeoriche": {
+        "preliminare": {
+          "label": "Prova Preliminare (Logica e Cultura Generale)",
+          "durationMinutes": 60,
+          "totalQuestions": 60,
+          "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+          "subjects": [
+            { "id": "LOGICA", "label": "Ragionamento logico-deduttivo e visuo-spaziale", "weightQuestions": 25 },
+            { "id": "ITALIANO_PRE", "label": "Lingua italiana e comprensione del testo", "weightQuestions": 15 },
+            { "id": "INGLESE_PRE", "label": "Lingua inglese (B1/B2)", "weightQuestions": 10 },
+            { "id": "CIVICA_CG", "label": "Cultura generale ed educazione civica", "weightQuestions": 10 }
+          ]
+        },
+        "verificaDidattica": {
+          "CLASSICO": {
+            "label": "Verifica Didattica - Biennio Liceo Classico",
+            "durationMinutes": 90,
+            "totalQuestions": 60,
+            "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+            "subjects": [
+              { "id": "ITALIANO", "label": "Lingua italiana (sintassi e grammatica)", "weightQuestions": 12 },
+              { "id": "MATEMATICA", "label": "Matematica (algebra e geometria)", "weightQuestions": 12 },
+              { "id": "INGLESE", "label": "Lingua inglese", "weightQuestions": 10 },
+              { "id": "LATINO", "label": "Lingua latina (biennio)", "weightQuestions": 13 },
+              { "id": "GRECO", "label": "Lingua greca (biennio)", "weightQuestions": 13 }
+            ]
+          },
+          "SCIENTIFICO": {
+            "label": "Verifica Didattica - Biennio Liceo Scientifico STEM",
+            "durationMinutes": 90,
+            "totalQuestions": 60,
+            "scoring": { "correct": 1.0, "wrong": -0.25, "blank": 0.0 },
+            "subjects": [
+              { "id": "ITALIANO", "label": "Lingua italiana (sintassi e grammatica)", "weightQuestions": 10 },
+              { "id": "MATEMATICA", "label": "Matematica (algebra e geometria euclidea)", "weightQuestions": 16 },
+              { "id": "INGLESE", "label": "Lingua inglese", "weightQuestions": 10 },
+              { "id": "FISICA", "label": "Fisica generale (cinematica, meccanica, vettori)", "weightQuestions": 12 },
+              { "id": "SCIENZE", "label": "Scienze naturali (biologia, chimica, scienze della terra)", "weightQuestions": 12 }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

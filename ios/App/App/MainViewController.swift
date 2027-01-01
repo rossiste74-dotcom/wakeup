@@ -17,6 +17,8 @@ class MainViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(SystemBarThemePlugin())
         bridge?.registerPluginInstance(HealthConnectLauncherPlugin())
+        bridge?.registerPluginInstance(NativeAiPlugin())
+        bridge?.registerPluginInstance(WorkoutLiveSessionPlugin())
     }
 
     func applyThemeMode(_ mode: String) {

@@ -1,17 +1,29 @@
 import type {
+  AiEngineSource,
   FitnessBaseline,
   FitnessLevel,
   PhysicalTestSpec,
   ReadinessState,
 } from '../../types/domain';
 
-export const TOTAL_PLAN_WEEKS = 18; // ~4.5 mesi (es. Gennaio -> dopo Maggio)
+export const TOTAL_PLAN_WEEKS = 18; // Default fallback when no exam date is provided
+export const MIN_PLAN_WEEKS = 2;
+export const MAX_PLAN_WEEKS = 24;
 
 export interface MesocycleInfo {
   id: 1 | 2 | 3 | 4;
   name: string;
   weeks: number[];
   goal: string;
+}
+
+export interface DynamicPlanSchedule {
+  targetDateConcorso: string;
+  daysRemaining: number;
+  totalWeeks: number;
+  mesocycles: MesocycleInfo[];
+  isCompressed: boolean;
+  phaseLabel: string;
 }
 
 export const MESOCYCLES: MesocycleInfo[] = [
@@ -25,7 +37,7 @@ export const MESOCYCLES: MesocycleInfo[] = [
     id: 2,
     name: 'M2 · Soglia & Forza Specifica',
     weeks: [5, 6, 7, 8, 9],
-    goal: 'Progressione volume ripetute 200–300 m, incremento serie forza specifica e settimana di scarico (S9).',
+    goal: 'Progressione volume ripetute 200–300 m, incremento serie forza specifica e settimana di scarico.',
   },
   {
     id: 3,
@@ -37,9 +49,108 @@ export const MESOCYCLES: MesocycleInfo[] = [
     id: 4,
     name: 'M4 · Picco, Test & Tapering',
     weeks: [15, 16, 17, 18],
-    goal: 'Time-trial completi sulle soglie del bando (S15–S16) e scarico brillante pre-prova (S17–S18).',
+    goal: 'Time-trial completi sulle soglie del bando e scarico brillante pre-prova.',
   },
 ];
+
+function rangeWeeks(start: number, count: number): number[] {
+  return Array.from({ length: Math.max(0, count) }, (_, i) => start + i);
+}
+
+/**
+ * Calcola dinamicamente durata del piano (2..24 settimane) e distribuzione dei 4 mesocicli
+ * in relazione alla data impostata per la prova selettiva.
+ */
+export function computeDynamicPlanSchedule(
+  targetDateConcorso?: string,
+  now: Date = new Date(),
+): DynamicPlanSchedule {
+  if (!targetDateConcorso) {
+    return {
+      targetDateConcorso: '',
+      daysRemaining: TOTAL_PLAN_WEEKS * 7,
+      totalWeeks: TOTAL_PLAN_WEEKS,
+      mesocycles: MESOCYCLES,
+      isCompressed: false,
+      phaseLabel: 'Ciclo Standard 18 Settimane',
+    };
+  }
+
+  const targetMs = new Date(`${targetDateConcorso}T00:00:00`).getTime();
+  if (Number.isNaN(targetMs)) {
+    return {
+      targetDateConcorso,
+      daysRemaining: TOTAL_PLAN_WEEKS * 7,
+      totalWeeks: TOTAL_PLAN_WEEKS,
+      mesocycles: MESOCYCLES,
+      isCompressed: false,
+      phaseLabel: 'Ciclo Standard 18 Settimane',
+    };
+  }
+
+  const nowDayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const daysRemaining = Math.max(0, Math.round((targetMs - nowDayMs) / (24 * 3600 * 1000)));
+  const rawWeeks = Math.ceil(daysRemaining / 7);
+  const totalWeeks = Math.max(MIN_PLAN_WEEKS, Math.min(MAX_PLAN_WEEKS, rawWeeks || MIN_PLAN_WEEKS));
+
+  let m1Count = 0;
+  let m2Count = 0;
+  let m3Count = 0;
+  let m4Count = 0;
+
+  if (totalWeeks <= 3) {
+    // Ciclo ultra-breve pre-prova: solo rifinitura gara e tapering
+    m3Count = totalWeeks === 3 ? 1 : 0;
+    m4Count = totalWeeks - m3Count;
+  } else if (totalWeeks <= 6) {
+    m1Count = 1;
+    m2Count = Math.max(1, Math.floor((totalWeeks - 3) / 2));
+    m3Count = Math.max(1, totalWeeks - 2 - m1Count - m2Count);
+    m4Count = totalWeeks - m1Count - m2Count - m3Count;
+  } else {
+    m4Count = Math.max(2, Math.min(4, Math.round(totalWeeks * 0.22)));
+    m1Count = Math.max(1, Math.round(totalWeeks * 0.22));
+    const remaining = totalWeeks - m1Count - m4Count;
+    m2Count = Math.max(1, Math.ceil(remaining / 2));
+    m3Count = Math.max(1, remaining - m2Count);
+  }
+
+  let cursor = 1;
+  const templates = [
+    { id: 1 as const, count: m1Count, base: MESOCYCLES[0] },
+    { id: 2 as const, count: m2Count, base: MESOCYCLES[1] },
+    { id: 3 as const, count: m3Count, base: MESOCYCLES[2] },
+    { id: 4 as const, count: m4Count, base: MESOCYCLES[3] },
+  ];
+
+  const mesocycles: MesocycleInfo[] = [];
+  for (const t of templates) {
+    if (t.count <= 0) continue;
+    mesocycles.push({
+      id: t.id,
+      name: t.base.name,
+      weeks: rangeWeeks(cursor, t.count),
+      goal: t.base.goal,
+    });
+    cursor += t.count;
+  }
+
+  const phaseLabel =
+    totalWeeks <= 4
+      ? `Sprint Finale (${totalWeeks} sett. alla prova)`
+      : totalWeeks <= 10
+        ? `Ciclo Compatto (${totalWeeks} sett. alla prova)`
+        : `Ciclo Completo (${totalWeeks} sett. alla prova)`;
+
+  return {
+    targetDateConcorso,
+    daysRemaining,
+    totalWeeks,
+    mesocycles,
+    isCompressed: totalWeeks < 12,
+    phaseLabel,
+  };
+}
 
 export interface PlanBlock {
   id: string;
@@ -59,7 +170,7 @@ export interface PlanBlock {
 }
 
 export interface PlanDaySession {
-  id: string; // e.g. "W1D1".."W18D3"
+  id: string; // e.g. "W1D1".."W24D3"
   week: number;
   mesocycle: MesocycleInfo;
   dayNumber: 1 | 2 | 3;
@@ -68,6 +179,8 @@ export interface PlanDaySession {
   estimatedMinutes: number;
   readinessMode: 'FULL' | 'REDUCED' | 'RECOVERY_AND_QUIZ';
   adaptationNote: string;
+  aiSource?: AiEngineSource;
+  aiRationale?: string;
   blocks: PlanBlock[];
 }
 
@@ -92,10 +205,13 @@ export function formatPaceMinKm(secPerKm: number): string {
   return `${m}'${String(rem).padStart(2, '0')}"/km`;
 }
 
-export function getMesocycleForWeek(week: number): MesocycleInfo {
+export function getMesocycleForWeek(
+  week: number,
+  mesocycles: MesocycleInfo[] = MESOCYCLES,
+): MesocycleInfo {
   return (
-    MESOCYCLES.find((m) => m.weeks.includes(week)) ??
-    MESOCYCLES[MESOCYCLES.length - 1]
+    mesocycles.find((m) => m.weeks.includes(week)) ??
+    mesocycles[mesocycles.length - 1]
   );
 }
 
@@ -134,14 +250,17 @@ export function computeTrainingPaces(
   baseline: FitnessBaseline,
   tests: PhysicalTestSpec[],
   readinessZone: ReadinessState['zone'],
+  totalWeeks: number = TOTAL_PLAN_WEEKS,
 ): ComputedTrainingPaces {
-  const safeWeek = Math.max(1, Math.min(TOTAL_PLAN_WEEKS, Math.round(week)));
+  const safeTotal = Math.max(MIN_PLAN_WEEKS, Math.min(MAX_PLAN_WEEKS, Math.round(totalWeeks)));
+  const safeWeek = Math.max(1, Math.min(safeTotal, Math.round(week)));
   const runSpec = tests.find((t) => t.code === 'RUN_800');
   const target800Sec = runSpec?.maxPointsTarget ?? 185;
   const current800Sec = Math.max(140, baseline.current800mSec);
 
-  // Smooth linear progression from current800Sec (W1) toward target800Sec (W16+)
-  const progress = Math.min(1, (safeWeek - 1) / 15);
+  // Smooth progression peaking 1-2 weeks before the exam date (before tapering)
+  const peakWeekSpan = Math.max(1, safeTotal - 2);
+  const progress = Math.min(1, (safeWeek - 1) / peakWeekSpan);
   const amberOffset = readinessZone === 'AMBER' ? 6 : 0;
   const weekTarget800Sec = Math.round(
     current800Sec - (current800Sec - target800Sec) * progress + amberOffset,
@@ -174,16 +293,42 @@ export function computeTrainingPaces(
 
 function buildQualityRunBlock(
   week: number,
+  mesocycle: MesocycleInfo,
+  totalWeeks: number,
   paces: ComputedTrainingPaces,
   reduced: boolean,
 ): PlanBlock {
-  const isDeload = week === 9 || week === 14 || week === 17;
+  const weeksToExam = totalWeeks - week;
+  const isFinalTapering = weeksToExam <= 0 || (totalWeeks >= 6 && weeksToExam === 1);
+  const isDeload =
+    !isFinalTapering &&
+    totalWeeks >= 8 &&
+    (week === mesocycle.weeks[mesocycle.weeks.length - 1] && (mesocycle.id === 2 || mesocycle.id === 3));
+
   const split200 = paces.raceSplit200Sec;
   const split300 = Math.round(split200 * 1.52);
   const split400 = Math.round(split200 * 2.04);
   const baseCadenceNum = paces.level === 'AVANZATO' ? 188 : 182;
 
-  if (week <= 4) {
+  if (isFinalTapering) {
+    return {
+      id: 'd2_run',
+      label: 'Tapering Pre-Prova: 3×150 m Brillanti',
+      detail: `Scarico pre-concorso (${weeksToExam === 0 ? 'settimana della prova' : 'penultima settimana'}): 10' corsa facile (${paces.z2PaceMinKm}) + 3×150 m a ritmo gara senza accumulo lattacido.`,
+      durationSeconds: 900,
+      isRunning: true,
+      sets: 3,
+      repsLabel: '150 m',
+      restSeconds: 120,
+      zoneLabel: 'Z2 + Richiamo Z5',
+      runPaceMinKm: paces.racePaceMinKm,
+      runSplit200m: `${split200}" / 200m`,
+      runCadenceSpm: paces.raceCadence,
+      cadenceBpmTarget: baseCadenceNum,
+    };
+  }
+
+  if (mesocycle.id === 1) {
     const sets = reduced ? 4 : week <= 2 ? 5 : 6;
     const rest = reduced ? 105 : 75;
     return {
@@ -203,7 +348,7 @@ function buildQualityRunBlock(
     };
   }
 
-  if (week <= 9) {
+  if (mesocycle.id === 2) {
     const sets = isDeload ? 4 : reduced ? 4 : 5;
     const rest = reduced ? 120 : 90;
     return {
@@ -227,7 +372,7 @@ function buildQualityRunBlock(
     };
   }
 
-  if (week <= 14) {
+  if (mesocycle.id === 3) {
     const sets = isDeload ? 2 : reduced ? 2 : 3;
     const rest = reduced ? 210 : 180;
     return {
@@ -247,47 +392,29 @@ function buildQualityRunBlock(
     };
   }
 
-  if (week <= 16) {
-    return {
-      id: 'd2_run',
-      label: 'Simulazione / Time-Trial Ufficiale 800 m',
-      detail: `Prova cronometrata secca 800 m · Target settimana: ${Math.floor(paces.weekTarget800Sec / 60)}'${String(paces.weekTarget800Sec % 60).padStart(2, '0')}" (${split200}"/200 m).`,
-      durationSeconds: paces.weekTarget800Sec + 120,
-      isRunning: true,
-      sets: 1,
-      repsLabel: '800 m Gara',
-      restSeconds: 0,
-      zoneLabel: 'Z5 Gara',
-      runPaceMinKm: paces.racePaceMinKm,
-      runSplit200m: `${split200}" / 200m`,
-      runCadenceSpm: paces.raceCadence,
-      cadenceBpmTarget: baseCadenceNum + 4,
-    };
-  }
-
-  // Weeks 17-18: Tapering pre-prova
+  // M4 non-tapering weeks: Time-Trial / Simulazione Gara
   return {
     id: 'd2_run',
-    label: 'Tapering Pre-Prova: 3×150 m Brillanti',
-    detail: `Scarico pre-concorso: 10' corsa facile (${paces.z2PaceMinKm}) + 3×150 m a ritmo gara senza accumulo lattacido.`,
-    durationSeconds: 900,
+    label: 'Simulazione / Time-Trial Ufficiale 800 m',
+    detail: `Prova cronometrata secca 800 m · Target settimana: ${Math.floor(paces.weekTarget800Sec / 60)}'${String(paces.weekTarget800Sec % 60).padStart(2, '0')}" (${split200}"/200 m).`,
+    durationSeconds: paces.weekTarget800Sec + 120,
     isRunning: true,
-    sets: 3,
-    repsLabel: '150 m',
-    restSeconds: 120,
-    zoneLabel: 'Z2 + Richiamo Z5',
+    sets: 1,
+    repsLabel: '800 m Gara',
+    restSeconds: 0,
+    zoneLabel: 'Z5 Gara',
     runPaceMinKm: paces.racePaceMinKm,
     runSplit200m: `${split200}" / 200m`,
     runCadenceSpm: paces.raceCadence,
-    cadenceBpmTarget: baseCadenceNum,
+    cadenceBpmTarget: baseCadenceNum + 4,
   };
 }
 
 /**
- * Genera le 3 sedute settimanali del piano da 18 settimane (4+ mesi, fino a dopo maggio)
+ * Genera le 3 sedute settimanali del piano modulato dinamicamente sulla data della prova
  * adattate automaticamente a:
- * 1) Stato fisico iniziale/attuale (baseline + prove registrate)
- * 2) Mesociclo e settimana corrente (1..18)
+ * 1) Data della prova selettiva (calcolo settimane residue, mesocicli e tapering)
+ * 2) Stato fisico iniziale/attuale (baseline + prove registrate)
  * 3) Readiness giornaliera (Verde / Ambra / Rosso)
  */
 export function buildWeekPlan(
@@ -296,10 +423,14 @@ export function buildWeekPlan(
   options?: {
     baseline?: FitnessBaseline;
     tests?: PhysicalTestSpec[];
+    targetDateConcorso?: string;
+    now?: Date;
   },
 ): PlanDaySession[] {
-  const safeWeek = Math.max(1, Math.min(TOTAL_PLAN_WEEKS, Math.round(week)));
-  const mesocycle = getMesocycleForWeek(safeWeek);
+  const schedule = computeDynamicPlanSchedule(options?.targetDateConcorso, options?.now);
+  const totalWeeks = schedule.totalWeeks;
+  const safeWeek = Math.max(1, Math.min(totalWeeks, Math.round(week)));
+  const mesocycle = getMesocycleForWeek(safeWeek, schedule.mesocycles);
   const tests = options?.tests ?? [];
   const baseline: FitnessBaseline = options?.baseline ?? {
     current800mSec: tests.find((t) => t.code === 'RUN_800')?.minPassThreshold ?? 230,
@@ -307,7 +438,7 @@ export function buildWeekPlan(
     currentSitups: tests.find((t) => t.code === 'SITUP')?.minPassThreshold ?? 14,
   };
 
-  const paces = computeTrainingPaces(safeWeek, baseline, tests, readiness.zone);
+  const paces = computeTrainingPaces(safeWeek, baseline, tests, readiness.zone, totalWeeks);
 
   // Readiness < 40% (RED): commutazione d'ufficio in rigenerazione 20' + studio quiz
   if (readiness.switchToRecoveryAndQuiz) {
@@ -322,6 +453,7 @@ export function buildWeekPlan(
       readinessMode: 'RECOVERY_AND_QUIZ',
       adaptationNote:
         'Readiness ROSSA (< 40%): la seduta atletica è commutata d’ufficio in mobilità defaticante; il tempo rimanente è riallocato al ripasso quiz SM-2.',
+      aiSource: 'standard',
       blocks: [
         {
           id: `rec_${dayNumber}_1`,
@@ -353,34 +485,35 @@ export function buildWeekPlan(
     ? 'Readiness AMBRA (40-64%): serie ridotte del 25%, recupero +30" e passo leggermente più conservativo.'
     : `Readiness VERDE (≥ 65%): carico pieno ${mesocycle.name} calibrato su livello ${paces.levelLabel}.`;
 
-  // Progressive strength prescription from baseline -> target
+  // Progressive strength prescription scaled to dynamic totalWeeks
   const pushTarget = tests.find((t) => t.code === 'PUSHUP')?.maxPointsTarget ?? 22;
   const sitTarget = tests.find((t) => t.code === 'SITUP')?.maxPointsTarget ?? 30;
-  const strengthProgress = Math.min(1, (safeWeek - 1) / 15);
+  const strengthProgress = Math.min(1, (safeWeek - 1) / Math.max(1, totalWeeks - 2));
+  const isTapering = totalWeeks - safeWeek <= 1;
 
-  const pushSets = reduced ? 3 : safeWeek <= 4 ? 4 : safeWeek <= 14 ? 5 : 3;
+  const pushSets = reduced || isTapering ? 3 : mesocycle.id === 1 ? 4 : mesocycle.id <= 3 ? 5 : 3;
   const pushRepsPerSet = Math.max(
     4,
     Math.round(
       (baseline.currentPushups * 0.6 + (pushTarget * 0.72 - baseline.currentPushups * 0.6) * strengthProgress) *
-        (reduced ? 0.85 : 1),
+        (reduced ? 0.85 : isTapering ? 0.8 : 1),
     ),
   );
   const pushRest = reduced ? 120 : 90;
 
-  const sitSets = reduced ? 3 : safeWeek <= 6 ? 3 : 4;
+  const sitSets = reduced || isTapering ? 3 : mesocycle.id === 1 ? 3 : 4;
   const sitRepsPerSet = Math.max(
     8,
     Math.round(
       (baseline.currentSitups * 0.65 + (sitTarget * 0.8 - baseline.currentSitups * 0.65) * strengthProgress) *
-        (reduced ? 0.85 : 1),
+        (reduced ? 0.85 : isTapering ? 0.8 : 1),
     ),
   );
   const sitRest = reduced ? 75 : 45;
 
-  const z2Minutes = reduced ? 12 : safeWeek <= 4 ? 15 : safeWeek <= 12 ? 20 : 16;
-  const stridesSets = reduced ? 4 : safeWeek <= 4 ? 4 : 6;
-  const progMinutes = reduced ? 16 : safeWeek <= 4 ? 20 : safeWeek <= 14 ? 25 : 18;
+  const z2Minutes = reduced || isTapering ? 12 : mesocycle.id === 1 ? 15 : mesocycle.id <= 3 ? 20 : 15;
+  const stridesSets = reduced || isTapering ? 4 : mesocycle.id === 1 ? 4 : 6;
+  const progMinutes = reduced || isTapering ? 16 : mesocycle.id === 1 ? 20 : mesocycle.id <= 3 ? 25 : 18;
   const z2CadenceNum = paces.level === 'AVANZATO' ? 176 : 170;
 
   const day1: PlanDaySession = {
@@ -393,6 +526,7 @@ export function buildWeekPlan(
     estimatedMinutes: reduced ? 32 : 44,
     readinessMode: mode,
     adaptationNote,
+    aiSource: 'standard',
     blocks: [
       {
         id: 'd1_mob',
@@ -444,7 +578,7 @@ export function buildWeekPlan(
     ],
   };
 
-  const day2Run = buildQualityRunBlock(safeWeek, paces, reduced);
+  const day2Run = buildQualityRunBlock(safeWeek, mesocycle, totalWeeks, paces, reduced);
   const day2: PlanDaySession = {
     id: `W${safeWeek}D2`,
     week: safeWeek,
@@ -455,6 +589,7 @@ export function buildWeekPlan(
     estimatedMinutes: reduced ? 32 : 42,
     readinessMode: mode,
     adaptationNote,
+    aiSource: 'standard',
     blocks: [
       {
         id: 'd2_warm',
@@ -480,8 +615,8 @@ export function buildWeekPlan(
     ],
   };
 
-  const legsSets = reduced ? 2 : 3;
-  const coreSets = reduced ? 2 : 3;
+  const legsSets = reduced || isTapering ? 2 : 3;
+  const coreSets = reduced || isTapering ? 2 : 3;
 
   const day3: PlanDaySession = {
     id: `W${safeWeek}D3`,
@@ -493,6 +628,7 @@ export function buildWeekPlan(
     estimatedMinutes: reduced ? 36 : 48,
     readinessMode: mode,
     adaptationNote,
+    aiSource: 'standard',
     blocks: [
       {
         id: 'd3_prog',

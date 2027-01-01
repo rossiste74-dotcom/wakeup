@@ -1,26 +1,33 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BookOpenCheck,
+  Brain,
   Calendar,
   CheckCircle2,
+  Cpu,
   Gauge,
+  HeartPulse,
   Layers,
   Play,
+  RefreshCw,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
-import type { FitnessBaseline } from '../../types/domain';
+import type { FitnessBaseline, WorkoutBiometricsSummary } from '../../types/domain';
 import { useAppState } from '../../state/AppStateContext';
 import {
   buildWeekPlan,
+  computeDynamicPlanSchedule,
   computeTrainingPaces,
   getMesocycleForWeek,
-  MESOCYCLES,
-  TOTAL_PLAN_WEEKS,
   type PlanDaySession,
 } from './plan8Weeks';
+import {
+  generateAdaptiveWeekPlan,
+  type AdaptiveWeekPlanResult,
+} from '../../services/trainingPlanAi';
 import { EXERCISE_CATALOG } from './exerciseCatalog';
 import { GuidedWorkoutPlayer } from './components/GuidedWorkoutPlayer';
 import { formatRaceTime } from './components/Run800Tracker';
@@ -31,6 +38,7 @@ export function Plan8WeeksScreen() {
     school,
     userConfig,
     updateUserConfig,
+    biometrics,
     readiness,
     fitnessSessions,
     completedPlanDays,
@@ -40,10 +48,19 @@ export function Plan8WeeksScreen() {
 
   const [activePlayer, setActivePlayer] = useState<PlanDaySession | null>(null);
   const [editBaseline, setEditBaseline] = useState(false);
+  const [adaptiveResult, setAdaptiveResult] = useState<AdaptiveWeekPlanResult | null>(null);
+  const [isRefiningAi, setIsRefiningAi] = useState(false);
 
   const tests = school.proveFisiche[userConfig.gender] ?? [];
-  const week = Math.max(1, Math.min(TOTAL_PLAN_WEEKS, userConfig.currentWeek));
-  const activeMesocycle = getMesocycleForWeek(week);
+
+  // Dynamic schedule modulated by the exam date set in profile/plan
+  const schedule = useMemo(
+    () => computeDynamicPlanSchedule(userConfig.targetDateConcorso),
+    [userConfig.targetDateConcorso],
+  );
+
+  const week = Math.max(1, Math.min(schedule.totalWeeks, userConfig.currentWeek));
+  const activeMesocycle = getMesocycleForWeek(week, schedule.mesocycles);
 
   // Derive effective physical baseline from user calibration OR best recorded test sessions
   const effectiveBaseline: FitnessBaseline = useMemo(() => {
@@ -73,14 +90,89 @@ export function Plan8WeeksScreen() {
   }, [userConfig.fitnessBaseline, fitnessSessions, tests]);
 
   const paces = useMemo(
-    () => computeTrainingPaces(week, effectiveBaseline, tests, readiness.zone),
-    [week, effectiveBaseline, tests, readiness.zone],
+    () =>
+      computeTrainingPaces(
+        week,
+        effectiveBaseline,
+        tests,
+        readiness.zone,
+        schedule.totalWeeks,
+      ),
+    [week, effectiveBaseline, tests, readiness.zone, schedule.totalWeeks],
   );
 
-  const weekSessions = useMemo(
-    () => buildWeekPlan(week, readiness, { baseline: effectiveBaseline, tests }),
-    [week, readiness, effectiveBaseline, tests],
+  const fallbackWeekSessions = useMemo(
+    () =>
+      buildWeekPlan(week, readiness, {
+        baseline: effectiveBaseline,
+        tests,
+        targetDateConcorso: userConfig.targetDateConcorso,
+      }),
+    [week, readiness, effectiveBaseline, tests, userConfig.targetDateConcorso],
   );
+
+  const runAdaptivePlanGeneration = useCallback(async () => {
+    setIsRefiningAi(true);
+    try {
+      const res = await generateAdaptiveWeekPlan({
+        week,
+        targetDateConcorso: userConfig.targetDateConcorso,
+        readiness,
+        baseline: effectiveBaseline,
+        tests,
+        biometrics,
+        fitnessSessions,
+        geminiApiKey: userConfig.geminiApiKey,
+      });
+      setAdaptiveResult(res);
+    } finally {
+      setIsRefiningAi(false);
+    }
+  }, [
+    week,
+    userConfig.targetDateConcorso,
+    userConfig.geminiApiKey,
+    readiness,
+    effectiveBaseline,
+    tests,
+    biometrics,
+    fitnessSessions,
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsRefiningAi(true);
+    void generateAdaptiveWeekPlan({
+      week,
+      targetDateConcorso: userConfig.targetDateConcorso,
+      readiness,
+      baseline: effectiveBaseline,
+      tests,
+      biometrics,
+      fitnessSessions,
+      geminiApiKey: userConfig.geminiApiKey,
+    }).then((res) => {
+      if (!cancelled) {
+        setAdaptiveResult(res);
+        setIsRefiningAi(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    week,
+    userConfig.targetDateConcorso,
+    userConfig.geminiApiKey,
+    readiness,
+    effectiveBaseline,
+    tests,
+    biometrics,
+    fitnessSessions,
+  ]);
+
+  const weekSessions = adaptiveResult?.sessions ?? fallbackWeekSessions;
+  const activeEngine = adaptiveResult?.engine;
 
   const readinessBannerStyle =
     readiness.zone === 'GREEN'
@@ -88,6 +180,13 @@ export function Plan8WeeksScreen() {
       : readiness.zone === 'AMBER'
         ? 'border-amber-400/30 bg-amber-400/10 text-amber-300'
         : 'border-rose-500/30 bg-rose-500/10 text-rose-300';
+
+  const engineBadgeStyle =
+    activeEngine?.source === 'apple_intelligence'
+      ? 'border-violet-400/40 bg-violet-500/15 text-violet-200'
+      : activeEngine?.source === 'gemini'
+        ? 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+        : 'border-zinc-700 bg-zinc-950 text-zinc-300';
 
   const updateBaselineField = (patch: Partial<FitnessBaseline>) => {
     updateUserConfig({
@@ -106,11 +205,11 @@ export function Plan8WeeksScreen() {
           <div>
             <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
               <Activity className="h-3.5 w-3.5" />
-              Stato Fisico & Ritmi Calibrati (S{week})
+              Stato Fisico & Ritmi Calibrati (S{week}/{schedule.totalWeeks})
             </p>
             <h2 className="mt-0.5 text-sm font-extrabold text-zinc-100">{paces.levelLabel}</h2>
             <p className="text-[11px] text-zinc-400">
-              Progressione verso le prove dopo maggio · Target S{week}:{' '}
+              Prova del <strong className="text-zinc-200">{userConfig.targetDateConcorso}</strong> ({schedule.daysRemaining} gg) · Target S{week}:{' '}
               <strong className="text-zinc-200">{formatRaceTime(paces.weekTarget800Sec)}</strong>{' '}
               (Max bando {formatRaceTime(paces.target800Sec)})
             </p>
@@ -153,77 +252,161 @@ export function Plan8WeeksScreen() {
         </div>
 
         {editBaseline && (
-          <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+          <div className="mt-3 space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
             <div>
-              <label htmlFor="base-800" className="text-[10px] font-bold text-zinc-400">
-                800m attuali (sec)
+              <label htmlFor="plan-target-date" className="text-[10px] font-bold text-zinc-400">
+                Data prova fisica (rimodula automaticamente settimane e mesocicli)
               </label>
               <input
-                id="base-800"
-                type="number"
-                min={140}
-                max={360}
-                value={effectiveBaseline.current800mSec}
-                onChange={(e) =>
-                  updateBaselineField({ current800mSec: Number(e.target.value) || 230 })
-                }
-                className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs font-bold text-zinc-100"
+                id="plan-target-date"
+                type="date"
+                value={userConfig.targetDateConcorso}
+                onChange={(e) => {
+                  const nextDate = e.target.value;
+                  const nextSchedule = computeDynamicPlanSchedule(nextDate);
+                  updateUserConfig({
+                    targetDateConcorso: nextDate,
+                    currentWeek: Math.min(userConfig.currentWeek, nextSchedule.totalWeeks),
+                  });
+                }}
+                className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-bold text-zinc-100"
               />
             </div>
-            <div>
-              <label htmlFor="base-push" className="text-[10px] font-bold text-zinc-400">
-                Piegamenti max
-              </label>
-              <input
-                id="base-push"
-                type="number"
-                min={1}
-                max={80}
-                value={effectiveBaseline.currentPushups}
-                onChange={(e) =>
-                  updateBaselineField({ currentPushups: Number(e.target.value) || 8 })
-                }
-                className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs font-bold text-zinc-100"
-              />
-            </div>
-            <div>
-              <label htmlFor="base-sit" className="text-[10px] font-bold text-zinc-400">
-                Addominali max
-              </label>
-              <input
-                id="base-sit"
-                type="number"
-                min={1}
-                max={100}
-                value={effectiveBaseline.currentSitups}
-                onChange={(e) =>
-                  updateBaselineField({ currentSitups: Number(e.target.value) || 14 })
-                }
-                className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs font-bold text-zinc-100"
-              />
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="base-800" className="text-[10px] font-bold text-zinc-400">
+                  800m attuali (sec)
+                </label>
+                <input
+                  id="base-800"
+                  type="number"
+                  min={140}
+                  max={360}
+                  value={effectiveBaseline.current800mSec}
+                  onChange={(e) =>
+                    updateBaselineField({ current800mSec: Number(e.target.value) || 230 })
+                  }
+                  className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs font-bold text-zinc-100"
+                />
+              </div>
+              <div>
+                <label htmlFor="base-push" className="text-[10px] font-bold text-zinc-400">
+                  Piegamenti max
+                </label>
+                <input
+                  id="base-push"
+                  type="number"
+                  min={1}
+                  max={80}
+                  value={effectiveBaseline.currentPushups}
+                  onChange={(e) =>
+                    updateBaselineField({ currentPushups: Number(e.target.value) || 8 })
+                  }
+                  className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs font-bold text-zinc-100"
+                />
+              </div>
+              <div>
+                <label htmlFor="base-sit" className="text-[10px] font-bold text-zinc-400">
+                  Addominali max
+                </label>
+                <input
+                  id="base-sit"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={effectiveBaseline.currentSitups}
+                  onChange={(e) =>
+                    updateBaselineField({ currentSitups: Number(e.target.value) || 14 })
+                  }
+                  className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs font-bold text-zinc-100"
+                />
+              </div>
             </div>
           </div>
         )}
       </section>
 
-      {/* 4 Mesocicli + Selettore 18 Settimane */}
+      {/* Motore AI Adattivo (Apple Intelligence -> Gemini -> Standard) + Biometria */}
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {activeEngine?.source === 'apple_intelligence' ? (
+              <Cpu className="h-4 w-4 text-violet-400" />
+            ) : (
+              <Brain className="h-4 w-4 text-sky-400" />
+            )}
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
+                Motore Piano Adattivo & Biometria
+              </h2>
+              <span
+                className={cn(
+                  'mt-1 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold',
+                  engineBadgeStyle,
+                )}
+              >
+                {activeEngine?.label ?? 'Rilevamento motore AI...'}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isRefiningAi}
+            onClick={() => void runAdaptivePlanGeneration()}
+            className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+          >
+            <RefreshCw className={cn('h-3.5 w-3.5', isRefiningAi && 'animate-spin')} />
+            {isRefiningAi ? 'Analisi...' : 'Aggiorna AI'}
+          </button>
+        </div>
+
+        {adaptiveResult?.coachingSummary && (
+          <p className="mt-2.5 text-xs leading-relaxed text-zinc-300">
+            {adaptiveResult.coachingSummary}
+          </p>
+        )}
+
+        {adaptiveResult?.biometricInsights && adaptiveResult.biometricInsights.length > 0 && (
+          <div className="mt-2.5 space-y-1 rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
+            <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+              <HeartPulse className="h-3 w-3" />
+              Dati Biometrici & Telemetria Allenamenti Usati
+            </p>
+            {adaptiveResult.biometricInsights.map((insight, idx) => (
+              <p key={idx} className="text-[11px] text-zinc-400">
+                • {insight}
+              </p>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Mesocicli Dinamici Modulati sulla Data Prova */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-zinc-200">
               <Calendar className="h-4 w-4 text-emerald-400" />
-              Piano 4+ Mesi (18 Settimane)
+              {schedule.phaseLabel}
             </h2>
             <p className="mt-0.5 text-xs text-zinc-400">{activeMesocycle.goal}</p>
           </div>
           <span className="shrink-0 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-bold text-emerald-400 tabular-nums">
-            {completedPlanDays.length}/{TOTAL_PLAN_WEEKS * 3}
+            {completedPlanDays.length}/{schedule.totalWeeks * 3}
           </span>
         </div>
 
-        {/* 4 Mesocycle Tabs */}
-        <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          {MESOCYCLES.map((m) => {
+        {/* Dynamic Mesocycle Tabs */}
+        <div
+          className={cn(
+            'mt-3 grid gap-1.5',
+            schedule.mesocycles.length <= 2
+              ? 'grid-cols-2'
+              : 'grid-cols-2 sm:grid-cols-4',
+          )}
+        >
+          {schedule.mesocycles.map((m) => {
             const active = m.id === activeMesocycle.id;
             return (
               <button
@@ -239,7 +422,8 @@ export function Plan8WeeksScreen() {
               >
                 <p className="truncate text-[11px] font-extrabold">{m.name.split('·')[0]}</p>
                 <p className="truncate text-[10px] opacity-80">
-                  S{m.weeks[0]}–S{m.weeks[m.weeks.length - 1]}
+                  S{m.weeks[0]}
+                  {m.weeks.length > 1 ? `–S${m.weeks[m.weeks.length - 1]}` : ''}
                 </p>
               </button>
             );
@@ -311,13 +495,19 @@ export function Plan8WeeksScreen() {
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-bold text-zinc-300">
                       {session.id}
                     </span>
                     <span className="text-[11px] font-medium text-zinc-400">
                       ~{session.estimatedMinutes} min
                     </span>
+                    {session.aiSource && session.aiSource !== 'standard' && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold text-violet-300">
+                        <Sparkles className="h-2.5 w-2.5" />
+                        {session.aiSource === 'apple_intelligence' ? 'Apple AI' : 'Gemini AI'}
+                      </span>
+                    )}
                     {isDone && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
                         <CheckCircle2 className="h-3 w-3" /> Completata
@@ -326,6 +516,11 @@ export function Plan8WeeksScreen() {
                   </div>
                   <h3 className="mt-1 text-sm font-bold text-zinc-100">{session.title}</h3>
                   <p className="text-xs text-zinc-400">{session.focus}</p>
+                  {session.aiRationale && (
+                    <p className="mt-1 text-[11px] text-sky-300/90">
+                      AI Biometrico: {session.aiRationale}
+                    </p>
+                  )}
                 </div>
 
                 <button
@@ -418,8 +613,15 @@ export function Plan8WeeksScreen() {
       {activePlayer && (
         <GuidedWorkoutPlayer
           session={activePlayer}
-          onComplete={(sessionId, elapsed) => {
-            markPlanDayCompleted(sessionId, activePlayer.title, elapsed);
+          readiness={readiness}
+          daysToExam={schedule.daysRemaining}
+          geminiApiKey={userConfig.geminiApiKey}
+          onComplete={(
+            sessionId: string,
+            elapsed: number,
+            workoutBiometrics?: WorkoutBiometricsSummary,
+          ) => {
+            markPlanDayCompleted(sessionId, activePlayer.title, elapsed, workoutBiometrics);
             setActivePlayer(null);
           }}
           onClose={() => setActivePlayer(null)}

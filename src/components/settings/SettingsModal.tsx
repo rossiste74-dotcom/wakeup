@@ -281,19 +281,22 @@ export function SettingsModal() {
             </div>
           </div>
 
-          {/* Gemini BYOK */}
+          {/* Gemini BYOK + AI Priority */}
           <div className="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-3.5">
             <label
               htmlFor="cfg-gemini"
               className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400"
             >
               <KeyRound className="h-3.5 w-3.5 text-sky-400" />
-              Gemini API Key (BYOK locale)
+              Gemini API Key (Fallback AI)
             </label>
+            <p className="text-[11px] text-zinc-400">
+              Priorità automatica: 1) AI nativa on-device (Apple Intelligence su iPhone 16 Pro / iOS 26+) · 2) Chiave Gemini · 3) Piani standard.
+            </p>
             <input
               id="cfg-gemini"
               type="password"
-              placeholder="AIza... (opzionale: fallback offline attivo)"
+              placeholder="AIza... (usata se AI nativa non disponibile)"
               value={userConfig.geminiApiKey}
               onChange={(e) => updateUserConfig({ geminiApiKey: e.target.value })}
               className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"

@@ -10,7 +10,8 @@ public class HealthConnectLauncherPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "openHealthConnectSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestHealthPermissions", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "getHealthConnectVitalsAndSleep", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "getHealthConnectVitalsAndSleep", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getLiveWorkoutHeartRate", returnType: CAPPluginReturnPromise)
     ]
 
     private let healthStore = HKHealthStore()
@@ -19,6 +20,9 @@ public class HealthConnectLauncherPlugin: CAPPlugin, CAPBridgedPlugin {
         var types = Set<HKObjectType>()
         if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) {
             types.insert(sleep)
+        }
+        if let hr = HKObjectType.quantityType(forIdentifier: .heartRate) {
+            types.insert(hr)
         }
         if let rhr = HKObjectType.quantityType(forIdentifier: .restingHeartRate) {
             types.insert(rhr)
@@ -172,6 +176,39 @@ public class HealthConnectLauncherPlugin: CAPPlugin, CAPBridgedPlugin {
                 "steps": stepsArr
             ])
         }
+    }
+
+    @objc func getLiveWorkoutHeartRate(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let hrType = HKObjectType.quantityType(forIdentifier: .heartRate) else {
+            call.resolve(["bpm": NSNull(), "timestamp": Int(Date().timeIntervalSince1970 * 1000)])
+            return
+        }
+
+        let endDate = Date()
+        let startDate = endDate.addingTimeInterval(-300) // last 5 minutes (Apple Watch / BLE HR strap)
+        let predicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: .strictStartDate)
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+
+        let query = HKSampleQuery(sampleType: hrType, predicate: predicate, limit: 1, sortDescriptors: [sort]) { _, samples, _ in
+            guard let sample = samples?.first as? HKQuantitySample else {
+                call.resolve([
+                    "bpm": NSNull(),
+                    "timestamp": Int(endDate.timeIntervalSince1970 * 1000),
+                    "sourceName": ""
+                ])
+                return
+            }
+
+            let bpm = sample.quantity.doubleValue(for: HKUnit.count().unitDivided(by: HKUnit.minute()))
+            call.resolve([
+                "bpm": Int(round(bpm)),
+                "timestamp": Int(sample.endDate.timeIntervalSince1970 * 1000),
+                "sourceName": sample.sourceRevision.source.name
+            ])
+        }
+
+        healthStore.execute(query)
     }
 
     private func isoDayString(_ date: Date) -> String {

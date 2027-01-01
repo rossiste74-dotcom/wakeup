@@ -15,6 +15,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for context in URLContexts {
+            let url = context.url
+            if url.scheme == "wakeup", url.host == "workout",
+               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+               let action = components.queryItems?.first(where: { $0.name == "action" })?.value,
+               action != "open" {
+                WorkoutLiveSessionPlugin.dispatchControlAction(action)
+            }
+        }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 

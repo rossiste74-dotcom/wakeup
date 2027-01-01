@@ -23,6 +23,7 @@ import type {
   StringsConfig,
   UserConfig,
   WeeklyOfficialCheck,
+  WorkoutBiometricsSummary,
 } from '../types/domain';
 import { getSchoolById, loadAndValidateConfig } from '../config/configLoader';
 import { appDatabase, type RankAppSnapshot } from '../db/appDatabase';
@@ -86,7 +87,12 @@ interface AppStateValue {
   syncHealthConnect: () => Promise<void>;
   connectHealthConnect: () => Promise<void>;
   addFitnessSession: (session: FitnessSession) => void;
-  markPlanDayCompleted: (planDayId: string, title: string, elapsedSec: number) => void;
+  markPlanDayCompleted: (
+    planDayId: string,
+    title: string,
+    elapsedSec: number,
+    workoutBiometrics?: WorkoutBiometricsSummary,
+  ) => void;
   recordSm2Review: (questionId: string, quality: number, flaggedUncertain?: boolean) => void;
   importQuestions: (incoming: QuizQuestion[]) => void;
   addExamResult: (result: ExamSimulationResult) => void;
@@ -265,7 +271,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const markPlanDayCompleted = useCallback(
-    (planDayId: string, title: string, elapsedSec: number) => {
+    (
+      planDayId: string,
+      title: string,
+      elapsedSec: number,
+      workoutBiometrics?: WorkoutBiometricsSummary,
+    ) => {
       setCompletedPlanDays((prev) => {
         const next = prev.includes(planDayId) ? prev : [...prev, planDayId];
         void appDatabase.saveCompletedPlanDays(next);
@@ -280,7 +291,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         validRepsCount: 1,
         noRepsCount: 0,
         readinessAtStart: readiness.score,
-        notes: `Seduta ${planDayId} completata`,
+        workoutBiometrics,
+        notes: workoutBiometrics?.avgHrBpm
+          ? `Seduta ${planDayId} completata · FC media ${workoutBiometrics.avgHrBpm} bpm`
+          : `Seduta ${planDayId} completata`,
       });
     },
     [addFitnessSession, readiness.score],

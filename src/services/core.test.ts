@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { loadAndValidateConfig } from '../config/configLoader';
 import { computeReadiness } from './readiness';
-import { buildWeekPlan } from '../modules/fitness-tests/plan8Weeks';
+import { buildWeekPlan, computeDynamicPlanSchedule } from '../modules/fitness-tests/plan8Weeks';
+import {
+  detectAvailableAiEngine,
+  generateAdaptiveWeekPlan,
+  requestLiveWorkoutCoaching,
+  type NativeAiPluginInterface,
+} from './trainingPlanAi';
 import { getDueSm2QuestionIds, updateSm2Log } from '../modules/study-quizzes/engines/sm2Engine';
 import { parseQuizBankFile } from '../modules/study-quizzes/engines/quizImporter';
 import { decryptBackup, encryptBackup } from '../db/cryptoBackup';
+import { advanceGuidedWorkoutByDelta } from './workoutLiveSession';
 import type { RankAppSnapshot } from '../db/appDatabase';
 import type { UserConfig } from '../types/domain';
 
@@ -142,5 +149,180 @@ describe('RankApp Core Engines (EARS RF-01..RF-10)', () => {
     expect(restored.userConfig.schoolTarget).toBe('NUN');
 
     await expect(decryptBackup(envelope, 'wrong-passphrase')).rejects.toThrow();
+  });
+
+  it('Modulates training plan duration, mesocycles, and tapering based on target exam date', () => {
+    const { strings } = loadAndValidateConfig();
+    const greenReadiness = computeReadiness(
+      { ...baseConfig, readinessOverride: 82 },
+      [],
+      [],
+      strings,
+    );
+    const now = new Date('2026-05-01T08:00:00');
+
+    // Short 4-week sprint to exam
+    const shortSchedule = computeDynamicPlanSchedule('2026-05-29', now);
+    expect(shortSchedule.totalWeeks).toBe(4);
+    expect(shortSchedule.isCompressed).toBe(true);
+    const finalWeekPlan = buildWeekPlan(4, greenReadiness, {
+      targetDateConcorso: '2026-05-29',
+      now,
+    });
+    expect(finalWeekPlan[1].blocks[1].label).toContain('Tapering');
+
+    // Longer 16-week cycle
+    const longSchedule = computeDynamicPlanSchedule('2026-08-21', now);
+    expect(longSchedule.totalWeeks).toBe(16);
+    expect(longSchedule.mesocycles).toHaveLength(4);
+    expect(longSchedule.mesocycles[3].weeks.at(-1)).toBe(16);
+  });
+
+  it('Uses 3-tier AI hierarchy (Native Apple Intelligence -> Gemini -> Standard) with biometrics', async () => {
+    const { strings, bandi } = loadAndValidateConfig();
+    const tests = bandi.schools[0].proveFisiche.F;
+    const greenReadiness = computeReadiness(
+      { ...baseConfig, readinessOverride: 82 },
+      [],
+      [],
+      strings,
+    );
+    const baseline = { current800mSec: 220, currentPushups: 12, currentSitups: 20 };
+    const now = new Date('2026-04-01T08:00:00');
+
+    let capturedUserPrompt = '';
+    const mockNativeAi: NativeAiPluginInterface = {
+      isAvailable: async () => ({
+        available: true,
+        provider: 'apple_intelligence',
+        modelName: 'Apple Intelligence (On-Device)',
+      }),
+      generateText: async ({ userPrompt }) => {
+        capturedUserPrompt = userPrompt;
+        return {
+          provider: 'apple_intelligence',
+          text: JSON.stringify({
+            coachingSummary: 'Piano calibrato con Apple Intelligence sui dati biometrici.',
+            biometricInsights: ['FC media ultimo allenamento 168 bpm'],
+            dayAdjustments: [
+              {
+                dayNumber: 1,
+                adaptationNote: 'Aggiunto +15s recupero per deriva FC.',
+                volumeFactor: 0.9,
+                extraRestSeconds: 15,
+              },
+            ],
+          }),
+        };
+      },
+    };
+
+    // Tier 1: Native AI preferred even if Gemini key is also present
+    const tier1 = await generateAdaptiveWeekPlan({
+      week: 2,
+      targetDateConcorso: '2026-06-10',
+      readiness: greenReadiness,
+      baseline,
+      tests,
+      biometrics: [],
+      fitnessSessions: [
+        {
+          sessionId: 's1',
+          date: now.getTime() - 86400000,
+          exerciseType: 'PLAN_WORKOUT',
+          title: 'Giorno 2 — Ritmo Gara',
+          totalRepsOrTime: 2400,
+          validRepsCount: 1,
+          noRepsCount: 0,
+          readinessAtStart: 80,
+          workoutBiometrics: { avgHrBpm: 168, maxHrBpm: 184, rpe: 8 },
+        },
+      ],
+      geminiApiKey: 'AIza-dummy-key',
+      now,
+      nativeAiOverride: mockNativeAi,
+    });
+
+    expect(tier1.engine.source).toBe('apple_intelligence');
+    expect(tier1.sessions[0].aiSource).toBe('apple_intelligence');
+    expect(capturedUserPrompt).toContain('FC media 168 bpm');
+
+    // Tier 2: Gemini when Native AI is unavailable
+    const unavailableNative: NativeAiPluginInterface = {
+      isAvailable: async () => ({ available: false, reason: 'not_supported' }),
+      generateText: async () => {
+        throw new Error('unavailable');
+      },
+    };
+    const tier2Engine = await detectAvailableAiEngine('AIza-test-key', unavailableNative);
+    expect(tier2Engine.source).toBe('gemini');
+
+    // Tier 3: Standard deterministic when neither Native AI nor Gemini key is available
+    const tier3 = await generateAdaptiveWeekPlan({
+      week: 2,
+      targetDateConcorso: '2026-06-10',
+      readiness: greenReadiness,
+      baseline,
+      tests,
+      biometrics: [],
+      fitnessSessions: [],
+      geminiApiKey: '',
+      now,
+      nativeAiOverride: unavailableNative,
+    });
+    expect(tier3.engine.source).toBe('standard');
+    expect(tier3.sessions).toHaveLength(3);
+
+    // Live in-workout coaching with biometric strain fallback
+    const liveAdvice = await requestLiveWorkoutCoaching({
+      block: tier3.sessions[0].blocks[2],
+      sessionTitle: tier3.sessions[0].title,
+      currentHrBpm: 186,
+      avgHrBpm: 170,
+      maxHrBpm: 186,
+      rpe: 9,
+      elapsedSeconds: 600,
+      readiness: greenReadiness,
+      daysToExam: 45,
+      geminiApiKey: '',
+      nativeAiOverride: unavailableNative,
+    });
+    expect(liveAdvice.action).toBe('ADD_REST');
+    expect(liveAdvice.extraRestSeconds).toBe(30);
+  });
+
+  it('Advances guided workout blocks accurately across background wall-clock deltas', () => {
+    const blocks = [
+      { durationSeconds: 60 },
+      { durationSeconds: 120 },
+      { durationSeconds: 45 },
+    ];
+
+    // Normal 1s tick inside block 0
+    const step1 = advanceGuidedWorkoutByDelta(blocks, 0, 60, 0, 1);
+    expect(step1).toEqual({
+      blockIndex: 0,
+      remainingSeconds: 59,
+      elapsedSeconds: 1,
+      isFinished: false,
+    });
+
+    // Screen locked for 95s: finishes block 0 (59s left) and advances 36s into block 1
+    const step2 = advanceGuidedWorkoutByDelta(blocks, 0, 59, 1, 95);
+    expect(step2).toEqual({
+      blockIndex: 1,
+      remainingSeconds: 84,
+      elapsedSeconds: 96,
+      isFinished: false,
+    });
+
+    // Screen locked past the end of the entire workout
+    const step3 = advanceGuidedWorkoutByDelta(blocks, 1, 84, 96, 300);
+    expect(step3).toEqual({
+      blockIndex: 2,
+      remainingSeconds: 0,
+      elapsedSeconds: 225,
+      isFinished: true,
+    });
   });
 });

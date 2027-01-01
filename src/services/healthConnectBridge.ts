@@ -15,10 +15,17 @@ interface RawVitalsPayload {
   spo2: Array<{ date: string; percentage: number }>;
 }
 
+interface LiveHeartRatePayload {
+  bpm: number | null;
+  timestamp: number;
+  sourceName?: string;
+}
+
 interface HealthConnectLauncherPlugin {
   openHealthConnectSettings(): Promise<void>;
   requestHealthPermissions(): Promise<void>;
   getHealthConnectVitalsAndSleep(): Promise<RawVitalsPayload>;
+  getLiveWorkoutHeartRate(): Promise<LiveHeartRatePayload>;
 }
 
 const HealthConnectLauncher = registerPlugin<HealthConnectLauncherPlugin>(
@@ -195,6 +202,31 @@ export const healthConnectBridge = {
         permissionsRequired: false,
         errorMessage: msg,
       };
+    }
+  },
+
+  async getLiveWorkoutHeartRate(): Promise<{
+    bpm: number | null;
+    timestamp: number;
+    source: 'healthkit' | 'unavailable';
+    sourceName?: string;
+  }> {
+    if (!Capacitor.isNativePlatform()) {
+      return { bpm: null, timestamp: Date.now(), source: 'unavailable' };
+    }
+    try {
+      const res = await HealthConnectLauncher.getLiveWorkoutHeartRate();
+      if (typeof res.bpm === 'number' && res.bpm > 30 && res.bpm < 230) {
+        return {
+          bpm: Math.round(res.bpm),
+          timestamp: res.timestamp || Date.now(),
+          source: 'healthkit',
+          sourceName: res.sourceName,
+        };
+      }
+      return { bpm: null, timestamp: Date.now(), source: 'unavailable' };
+    } catch {
+      return { bpm: null, timestamp: Date.now(), source: 'unavailable' };
     }
   },
 };

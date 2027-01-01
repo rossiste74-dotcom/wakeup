@@ -7,6 +7,7 @@ import {
   playCountdownBeep,
   speakItalian,
 } from '../../../services/tts';
+import { workoutLiveSession } from '../../../services/workoutLiveSession';
 import { cn } from '../../../utils/cn';
 
 function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -53,6 +54,8 @@ export function Run800Tracker({
   const watchIdRef = useRef<number | null>(null);
   const nextSplitRef = useRef<number>(spec.ttsSplitMeters ?? 200);
   const elapsedRef = useRef<number>(0);
+  const lastTickMsRef = useRef<number | null>(null);
+  const liveStartedRef = useRef<boolean>(false);
 
   const splitStep = spec.ttsSplitMeters ?? 200;
   const ghostTargetTotalSec = spec.maxPointsTarget; // e.g. 185s (3'05")
@@ -93,26 +96,116 @@ export function Run800Tracker({
     }
   };
 
-  // Timer + Demo GPS progression
+  // Wall-clock Timer + Demo GPS progression (accurate across background & lock screen)
   useEffect(() => {
-    if (!isRunning) return;
-    const id = setInterval(() => {
-      setElapsedSec((prev) => {
-        const next = prev + 1;
-        elapsedRef.current = next;
-        return next;
-      });
+    if (!isRunning) {
+      lastTickMsRef.current = null;
+      return;
+    }
+
+    const syncClock = () => {
+      const now = Date.now();
+      if (lastTickMsRef.current === null) {
+        lastTickMsRef.current = now;
+        return;
+      }
+      const deltaSec = Math.floor((now - lastTickMsRef.current) / 1000);
+      if (deltaSec <= 0) return;
+
+      lastTickMsRef.current += deltaSec * 1000;
+      const nextElapsed = elapsedRef.current + deltaSec;
+      elapsedRef.current = nextElapsed;
+      setElapsedSec(nextElapsed);
+
       if (useDemoGps) {
-        // Simulate ~4.25 m/s (~3'08" 800m pace)
+        // Simulate ~4.28 m/s (~3'07" 800m pace)
         setDistanceM((prev) => {
-          const next = Math.min(800, Number((prev + 4.28).toFixed(1)));
-          triggerSplitCheck(next, elapsedRef.current + 1);
+          const next = Math.min(800, Number((prev + 4.28 * deltaSec).toFixed(1)));
+          triggerSplitCheck(next, nextElapsed);
           return next;
         });
       }
-    }, 1000);
-    return () => clearInterval(id);
+    };
+
+    lastTickMsRef.current = Date.now();
+    const id = setInterval(syncClock, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncClock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', syncClock);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', syncClock);
+    };
   }, [isRunning, useDemoGps]);
+
+  // Background service + Lock Screen widget sync for Run 800m
+  useEffect(() => {
+    const active = isRunning || (elapsedSec > 0 && !isFinished);
+    if (!active) {
+      if (liveStartedRef.current) {
+        liveStartedRef.current = false;
+        void workoutLiveSession.stop();
+      }
+      return;
+    }
+
+    const now = Date.now();
+    const ghostExpected = (distanceM / 800) * ghostTargetTotalSec;
+    const delta = distanceM > 15 ? Math.round(elapsedSec - ghostExpected) : 0;
+    const payload = {
+      workoutType: 'run800' as const,
+      sessionTitle: spec.label,
+      blockLabel: isRunning ? 'Corsa 800m in corso' : 'Corsa 800m in pausa',
+      blockDetail: `Target max ${formatRaceTime(ghostTargetTotalSec)}`,
+      blockIndex: Math.min(4, Math.max(1, Math.floor(distanceM / 200) + 1)),
+      totalBlocks: 4,
+      remainingSeconds: 0,
+      elapsedSeconds: elapsedSec,
+      isCountdown: false,
+      isPaused: !isRunning,
+      metricPrimary: `${Math.round(distanceM)} / 800m`,
+      metricSecondary: distanceM > 15 ? `Delta ${delta > 0 ? `+${delta}s` : `${delta}s`}` : 'GPS attivo',
+      targetEndEpochMs: null,
+      sessionStartEpochMs: now - elapsedSec * 1000,
+    };
+
+    if (!liveStartedRef.current) {
+      liveStartedRef.current = true;
+      void workoutLiveSession.start(payload);
+    } else {
+      void workoutLiveSession.update(payload);
+    }
+    // Sync on run state changes & every ~20m distance progression
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRunning, isFinished, Math.floor(distanceM / 20), spec.label, ghostTargetTotalSec]);
+
+  useEffect(() => {
+    let cleanup: (() => void) | null = null;
+    void workoutLiveSession
+      .addControlListener((action) => {
+        if (action === 'togglePause' && !isFinished) {
+          setIsRunning((r) => !r);
+        } else if (action === 'stop') {
+          setIsRunning(false);
+        }
+      })
+      .then((fn) => {
+        cleanup = fn;
+      });
+    return () => {
+      cleanup?.();
+      if (liveStartedRef.current) {
+        liveStartedRef.current = false;
+        void workoutLiveSession.stop();
+      }
+    };
+  }, [isFinished]);
 
   // Real GPS 1Hz watcher
   useEffect(() => {

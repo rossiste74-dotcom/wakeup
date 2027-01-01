@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         supportRequestWindowFeature(Window.FEATURE_NO_TITLE);
         registerPlugin(HealthConnectLauncherPlugin.class);
         registerPlugin(SystemBarThemePlugin.class);
+        registerPlugin(WorkoutLiveSessionPlugin.class);
         super.onCreate(savedInstanceState);
 
         if (getSupportActionBar() != null) {

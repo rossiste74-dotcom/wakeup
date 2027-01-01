@@ -185,6 +185,18 @@ export interface NoRepEntry {
   reason: string;
 }
 
+export type AiEngineSource = 'apple_intelligence' | 'gemini' | 'standard';
+
+export interface WorkoutBiometricsSummary {
+  avgHrBpm?: number;
+  maxHrBpm?: number;
+  minHrBpm?: number;
+  rpe?: number; // 1..10 perceived exertion
+  hrSamplesCount?: number;
+  aiLiveAdjustments?: string[];
+  aiProvider?: AiEngineSource;
+}
+
 export interface FitnessSession {
   sessionId: string;
   date: number; // epoch ms
@@ -198,6 +210,7 @@ export interface FitnessSession {
   passedThreshold?: boolean;
   reachedMaxTarget?: boolean;
   splitsData?: GpsSplit[];
+  workoutBiometrics?: WorkoutBiometricsSummary;
   notes?: string;
 }
 

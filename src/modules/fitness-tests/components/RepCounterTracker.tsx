@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertOctagon,
   CheckCircle2,
@@ -22,6 +22,7 @@ import {
   playRepTone,
   speakItalian,
 } from '../../../services/tts';
+import { workoutLiveSession } from '../../../services/workoutLiveSession';
 import { cn } from '../../../utils/cn';
 
 interface RepCounterTrackerProps {
@@ -47,9 +48,14 @@ export function RepCounterTracker({
   const [inclineMode, setInclineMode] = useState(false);
   const [showTechnique, setShowTechnique] = useState(true);
 
+  const lastTickMsRef = useRef<number | null>(null);
+  const remainingRef = useRef<number>(limitSeconds);
+  const liveStartedRef = useRef<boolean>(false);
+
   const exercise = EXERCISE_CATALOG[spec.code] ?? EXERCISE_CATALOG.PUSHUP;
 
   useEffect(() => {
+    remainingRef.current = limitSeconds;
     setRemaining(limitSeconds);
     setIsRunning(false);
     setIsFinished(false);
@@ -58,27 +64,117 @@ export function RepCounterTracker({
   }, [spec.code, limitSeconds]);
 
   useEffect(() => {
-    if (!isRunning || isFinished) return;
-    const id = setInterval(() => {
-      setRemaining((prev) => {
-        if (prev === 11) {
-          speakItalian(strings.tts.tenSecondsLeft);
-        }
-        if (prev <= 4 && prev > 1) {
-          playCountdownBeep(false);
-        }
-        if (prev <= 1) {
-          playCountdownBeep(true);
-          speakItalian(strings.tts.timeUp);
-          setIsRunning(false);
-          setIsFinished(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
+    if (!isRunning || isFinished) {
+      lastTickMsRef.current = null;
+      return;
+    }
+
+    const syncClock = () => {
+      const now = Date.now();
+      if (lastTickMsRef.current === null) {
+        lastTickMsRef.current = now;
+        return;
+      }
+      const deltaSec = Math.floor((now - lastTickMsRef.current) / 1000);
+      if (deltaSec <= 0) return;
+
+      lastTickMsRef.current += deltaSec * 1000;
+      const prev = remainingRef.current;
+      const next = Math.max(0, prev - deltaSec);
+      remainingRef.current = next;
+
+      if (prev > 10 && next <= 10 && next > 0) {
+        speakItalian(strings.tts.tenSecondsLeft);
+      }
+      if (deltaSec === 1 && prev <= 4 && prev > 1) {
+        playCountdownBeep(false);
+      }
+      if (next <= 0) {
+        playCountdownBeep(true);
+        speakItalian(strings.tts.timeUp);
+        setIsRunning(false);
+        setIsFinished(true);
+      }
+      setRemaining(next);
+    };
+
+    lastTickMsRef.current = Date.now();
+    const id = setInterval(syncClock, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncClock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', syncClock);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', syncClock);
+    };
   }, [isRunning, isFinished, strings.tts.tenSecondsLeft, strings.tts.timeUp]);
+
+  // Background service + Lock Screen widget sync for Rep test
+  useEffect(() => {
+    const active = isRunning || (remaining < limitSeconds && !isFinished);
+    if (!active) {
+      if (liveStartedRef.current) {
+        liveStartedRef.current = false;
+        void workoutLiveSession.stop();
+      }
+      return;
+    }
+
+    const now = Date.now();
+    const elapsed = Math.max(0, limitSeconds - remaining);
+    const payload = {
+      workoutType: 'reps' as const,
+      sessionTitle: spec.label,
+      blockLabel: isRunning ? 'Prova a tempo attiva' : 'Prova in pausa',
+      blockDetail: `Target max ≥ ${spec.maxPointsTarget} rip`,
+      blockIndex: 1,
+      totalBlocks: 1,
+      remainingSeconds: remaining,
+      elapsedSeconds: elapsed,
+      isCountdown: true,
+      isPaused: !isRunning,
+      metricPrimary: `${validReps} rip valide`,
+      metricSecondary: noReps.length > 0 ? `${noReps.length} no-rep` : `Idoneità ${spec.minPassThreshold}`,
+      targetEndEpochMs: isRunning ? now + remaining * 1000 : null,
+      sessionStartEpochMs: now - elapsed * 1000,
+    };
+
+    if (!liveStartedRef.current) {
+      liveStartedRef.current = true;
+      void workoutLiveSession.start(payload);
+    } else {
+      void workoutLiveSession.update(payload);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRunning, isFinished, validReps, noReps.length, spec.label]);
+
+  useEffect(() => {
+    let cleanup: (() => void) | null = null;
+    void workoutLiveSession
+      .addControlListener((action) => {
+        if (action === 'togglePause' && !isFinished) {
+          setIsRunning((r) => !r);
+        } else if (action === 'stop') {
+          setIsRunning(false);
+        }
+      })
+      .then((fn) => {
+        cleanup = fn;
+      });
+    return () => {
+      cleanup?.();
+      if (liveStartedRef.current) {
+        liveStartedRef.current = false;
+        void workoutLiveSession.stop();
+      }
+    };
+  }, [isFinished]);
 
   const handleValidRep = () => {
     if (!isRunning && !isFinished) setIsRunning(true);
@@ -104,6 +200,7 @@ export function RepCounterTracker({
   const handleReset = () => {
     setIsRunning(false);
     setIsFinished(false);
+    remainingRef.current = limitSeconds;
     setRemaining(limitSeconds);
     setValidReps(0);
     setNoReps([]);
